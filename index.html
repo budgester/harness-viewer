@@ -1,0 +1,514 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Harness Viewer</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Crect x=%221%22 y=%223%22 width=%2214%22 height=%2210%22 rx=%222%22 fill=%22%236fd391%22/%3E%3C/svg%3E">
+<style>
+:root {
+  --bg: #f7f7f5; --panel: #ffffff; --panel2: #f0f0ec; --fg: #1c1c1a; --dim: #6b6b66;
+  --line: #dcdcd6; --accent: #2a7a4b; --err: #c4352b; --warn: #b07a12; --code: #f3f3ef;
+  --mono: ui-monospace, "JetBrainsMono Nerd Font", "JetBrains Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #111214; --panel: #17181b; --panel2: #1e2024; --fg: #e4e4e0; --dim: #8b8d93;
+    --line: #2a2c31; --accent: #6fd391; --err: #ff6b5f; --warn: #e8b647; --code: #0d0e10;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #111214; --panel: #17181b; --panel2: #1e2024; --fg: #e4e4e0; --dim: #8b8d93;
+  --line: #2a2c31; --accent: #6fd391; --err: #ff6b5f; --warn: #e8b647; --code: #0d0e10;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { background: var(--bg); color: var(--fg); font: 14px/1.45 system-ui, sans-serif; display: flex; overflow: hidden; }
+button, input, select { font: inherit; color: inherit; }
+code, pre, .mono { font-family: var(--mono); font-size: 12.5px; }
+pre { margin: 0; white-space: pre-wrap; word-break: break-word; }
+
+/* sidebar */
+#side { width: 320px; flex: none; border-right: 1px solid var(--line); background: var(--panel); display: flex; flex-direction: column; }
+#side header { padding: 14px 14px 10px; border-bottom: 1px solid var(--line); }
+#side h1 { font-size: 15px; margin: 0 0 8px; letter-spacing: .02em; }
+#side input { width: 100%; padding: 7px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); }
+#sessions { overflow-y: auto; flex: 1; }
+.proj { padding: 10px 14px 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--dim); }
+.sess { padding: 8px 14px; cursor: pointer; border-left: 3px solid transparent; }
+.sess:hover { background: var(--panel2); }
+.sess.on { background: var(--panel2); border-left-color: var(--accent); }
+.sess .t { font-weight: 550; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sess .s { font-size: 12px; color: var(--dim); display: flex; gap: 8px; }
+.live { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); margin-right: 5px; vertical-align: 1px; }
+
+/* main */
+#main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+#top { padding: 14px 22px 0; border-bottom: 1px solid var(--line); background: var(--panel); }
+#top h2 { margin: 0; font-size: 18px; }
+#top .sub { color: var(--dim); font-size: 12.5px; margin: 2px 0 10px; }
+.tiles { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+.tile { background: var(--panel2); border-radius: 8px; padding: 7px 12px; min-width: 110px; }
+.tile b { display: block; font-size: 17px; font-variant-numeric: tabular-nums; }
+.tile span { font-size: 11.5px; color: var(--dim); }
+.tabs { display: flex; gap: 4px; align-items: end; }
+.tab { padding: 7px 14px; border: none; background: none; border-bottom: 2px solid transparent; cursor: pointer; color: var(--dim); }
+.tab.on { color: var(--fg); border-bottom-color: var(--accent); }
+.tabs .grow { flex: 1; }
+.tabs label { font-size: 12.5px; color: var(--dim); padding-bottom: 8px; cursor: pointer; }
+#view { flex: 1; overflow-y: auto; padding: 16px 22px 60px; }
+.empty { color: var(--dim); padding: 40px; text-align: center; }
+
+/* timeline */
+.filters { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; align-items: center; }
+.chip { border: 1px solid var(--line); background: var(--panel); border-radius: 99px; padding: 2px 10px; font-size: 12.5px; cursor: pointer; }
+.chip.on { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.filters input[type=search] { margin-left: auto; padding: 4px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); width: 220px; }
+.ev { margin: 0 0 8px; border-radius: 8px; background: var(--panel); border: 1px solid var(--line); max-width: 1100px; }
+.ev > .h { display: flex; gap: 10px; align-items: baseline; padding: 8px 12px; cursor: pointer; }
+.ev > .b { padding: 0 12px 10px; display: none; }
+.ev.open > .b { display: block; }
+.ev .when { font-size: 11.5px; color: var(--dim); font-variant-numeric: tabular-nums; flex: none; width: 62px; }
+.ev .kind { font-size: 11.5px; font-weight: 600; flex: none; padding: 1px 7px; border-radius: 4px; background: var(--panel2); }
+.ev .lab { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ev .meta { font-size: 11.5px; color: var(--dim); flex: none; font-variant-numeric: tabular-nums; }
+.ev.prompt { border-left: 3px solid var(--accent); }
+.ev.prompt > .b, .ev.text > .b { display: block; }
+.ev.text { background: transparent; border-color: transparent; }
+.ev.err { border-color: var(--err); }
+.ev.err .kind { background: var(--err); color: #fff; }
+.ev.reminder, .ev.inject, .ev.thinking { opacity: .75; }
+.ev.flash { outline: 2px solid var(--accent); }
+.mark { padding: 6px 12px; color: var(--dim); font-size: 12px; text-align: center; max-width: 1100px; }
+.mark.boundary { color: var(--warn); border-top: 1px dashed var(--warn); margin: 14px 0; }
+.blk { margin-top: 8px; }
+.blk > .cap { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--dim); margin-bottom: 3px; }
+.blk pre { background: var(--code); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; max-height: 420px; overflow: auto; }
+.blk pre.cmd { color: var(--accent); }
+.md { white-space: pre-wrap; }
+.sub-agent { margin-top: 10px; padding-left: 12px; border-left: 2px solid var(--line); }
+.perm { font-size: 11px; padding: 0 5px; border-radius: 3px; border: 1px solid var(--line); color: var(--dim); }
+
+/* context */
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin-bottom: 16px; max-width: 1200px; }
+.card h3 { margin: 0 0 2px; font-size: 14px; }
+.card .note { color: var(--dim); font-size: 12.5px; margin-bottom: 10px; }
+#chart svg { width: 100%; height: 220px; display: block; }
+#chart .bar { cursor: pointer; }
+#chart .bar:hover rect { opacity: .8; }
+.legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12.5px; margin: 8px 0; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+#tree { position: relative; height: 460px; border-radius: 6px; overflow: hidden; }
+.cell { position: absolute; overflow: hidden; font-size: 11px; line-height: 1.25; padding: 3px 5px; color: #111; border: 1px solid var(--panel); cursor: default; }
+.cell.click { cursor: pointer; }
+.cell:hover { filter: brightness(1.1); }
+.cell b { display: block; font-weight: 600; }
+.cats { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 12px; }
+.cats td, .cats th { padding: 4px 8px; border-bottom: 1px solid var(--line); text-align: right; font-variant-numeric: tabular-nums; }
+.cats td:first-child, .cats th:first-child { text-align: left; }
+.cats th { color: var(--dim); font-weight: 500; font-size: 12px; }
+.barbg { display: inline-block; height: 8px; border-radius: 2px; vertical-align: 0; }
+#tip { position: fixed; pointer-events: none; background: var(--fg); color: var(--bg); padding: 6px 9px; border-radius: 6px; font-size: 12px; max-width: 420px; z-index: 9; display: none; }
+
+/* tools */
+table.tools { border-collapse: collapse; width: 100%; font-size: 13px; }
+table.tools td, table.tools th { padding: 5px 10px; border-bottom: 1px solid var(--line); text-align: right; font-variant-numeric: tabular-nums; }
+table.tools td:first-child, table.tools th:first-child { text-align: left; }
+table.tools th { color: var(--dim); font-weight: 500; }
+.cmds .row { display: grid; grid-template-columns: 70px 1fr; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); cursor: pointer; }
+.cmds .row:hover { background: var(--panel2); }
+.cmds .d { color: var(--dim); font-size: 12px; }
+.cmds pre { color: var(--accent); max-height: 7.5em; overflow: hidden; }
+.cmds .row.err pre { color: var(--err); }
+
+@media (max-width: 760px) {
+  body { flex-direction: column; overflow: auto; }
+  #side { width: auto; max-height: 40vh; border-right: none; border-bottom: 1px solid var(--line); }
+  #view, #top { padding-left: 16px; padding-right: 16px; }
+  .ev .when { display: none; }
+  .filters input[type=search] { width: 100%; margin-left: 0; }
+}
+</style>
+</head>
+<body>
+<aside id="side">
+  <header>
+    <h1>Harness viewer</h1>
+    <input id="q" type="search" placeholder="Filter sessions…">
+  </header>
+  <div id="sessions"></div>
+</aside>
+<main id="main">
+  <div id="top"><div class="empty">Pick a session on the left.</div></div>
+  <div id="view"></div>
+</main>
+<div id="tip"></div>
+
+<script>
+"use strict";
+const $ = (s, el = document) => el.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const fmtN = n => n >= 1e6 ? (n / 1e6).toFixed(2) + "M" : n >= 1e4 ? Math.round(n / 1e3) + "k" : n >= 1e3 ? (n / 1e3).toFixed(1) + "k" : String(Math.round(n));
+const fmtMs = ms => ms == null ? "" : ms < 1000 ? ms + "ms" : ms < 60000 ? (ms / 1000).toFixed(1) + "s" : Math.floor(ms / 60000) + "m" + Math.round(ms % 60000 / 1000) + "s";
+const fmtTime = ts => ts ? new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }) : "";
+const ago = sec => { const d = Date.now() / 1000 - sec; return d < 90 ? "just now" : d < 3600 ? Math.round(d / 60) + "m ago" : d < 86400 ? Math.round(d / 3600) + "h ago" : Math.round(d / 86400) + "d ago"; };
+
+const CAT_COLORS = {
+  "System prompt": "#8fa8d8", "Tool definitions": "#b49bd6", "Reminders & attachments": "#d6a4c4",
+  "Injected (skills, meta)": "#e3b98a", "User prompts": "#7fcf9a", "Assistant output": "#8fd3d1",
+  "Assistant thinking": "#a9c7e8", "Tool calls": "#e8d58a", "Tool results": "#f0a08c",
+};
+const CAT_ORDER = Object.keys(CAT_COLORS);
+
+const state = { sessions: [], id: null, data: null, tab: "timeline", filter: "all", text: "",
+                showQuiet: false, follow: true, req: null, tl: null };
+try { Object.assign(state, JSON.parse(localStorage.getItem("hv") || "{}"), { data: null, req: null }); } catch {}
+const save = () => { try { localStorage.setItem("hv", JSON.stringify({ tab: state.tab, showQuiet: state.showQuiet, follow: state.follow, id: state.id })); } catch {} };
+
+/* ------------------------------------------------------------ theme from Omarchy */
+fetch("/api/theme").then(r => r.json()).then(t => {
+  if (!t.background || !t.foreground) return;
+  const r = document.documentElement.style;
+  r.setProperty("--bg", t.dark_background || t.background);
+  r.setProperty("--panel", t.background);
+  r.setProperty("--panel2", t.lighter_background || t.selection || t.background);
+  r.setProperty("--fg", t.foreground);
+  r.setProperty("--dim", t.dark_foreground || t.light_foreground || t.foreground);
+  r.setProperty("--line", t.muted || t.selection || "#444");
+  r.setProperty("--code", t.darker_background || t.dark_background || t.background);
+  if (t.accent) r.setProperty("--accent", t.accent);
+  document.documentElement.dataset.theme = t.mode === "light" ? "light" : "dark";
+}).catch(() => {});
+
+/* ------------------------------------------------------------ sessions */
+async function loadSessions() {
+  state.sessions = await (await fetch("/api/sessions")).json();
+  renderSessions();
+}
+function renderSessions() {
+  const q = $("#q").value.toLowerCase();
+  const groups = {};
+  for (const s of state.sessions) {
+    if (q && !(s.title + " " + (s.cwd || "") + " " + s.id).toLowerCase().includes(q)) continue;
+    (groups[s.cwd || s.project] ||= []).push(s);
+  }
+  $("#sessions").innerHTML = Object.entries(groups).map(([p, list]) =>
+    `<div class="proj">${esc(p.replace(/^\/home\/[^/]+/, "~"))}</div>` + list.map(s => `
+      <div class="sess ${s.id === state.id ? "on" : ""}" data-id="${esc(s.id)}">
+        <div class="t">${Date.now() / 1000 - s.mtime < 120 ? '<span class="live" title="written in the last 2 minutes"></span>' : ""}${esc(s.title)}</div>
+        <div class="s"><span>${ago(s.mtime)}</span><span>${s.tools} calls</span><span>${fmtN(s.size)}B</span></div>
+      </div>`).join("")).join("") || '<div class="empty">No sessions found.</div>';
+}
+$("#q").addEventListener("input", renderSessions);
+$("#sessions").addEventListener("click", e => {
+  const el = e.target.closest(".sess");
+  if (el) openSession(el.dataset.id);
+});
+
+async function openSession(id) {
+  state.id = id; state.data = null; state.req = null; state.filter = "all"; save();
+  renderSessions();
+  $("#view").innerHTML = '<div class="empty">Loading…</div>';
+  const r = await fetch("/api/session?id=" + encodeURIComponent(id));
+  if (!r.ok) { $("#view").innerHTML = '<div class="empty">Could not load that session.</div>'; return; }
+  state.data = await r.json();
+  render(true);
+}
+
+async function poll() {
+  if (state.follow && state.id && state.data && !document.hidden) {
+    try {
+      const r = await (await fetch(`/api/session?id=${encodeURIComponent(state.id)}&since=${state.data.mtime}`)).json();
+      if (!r.unchanged && !r.error) {
+        const v = $("#view"), atBottom = v.scrollTop + v.clientHeight > v.scrollHeight - 40;
+        const followReq = state.req == null || state.req === state.data.requests.length - 1;
+        state.data = r;
+        if (followReq) state.req = null;
+        render(false);
+        if (atBottom && state.tab === "timeline") v.scrollTop = v.scrollHeight;
+      }
+    } catch {}
+  }
+  setTimeout(poll, 3000);
+}
+
+/* ------------------------------------------------------------ header + tabs */
+function render(resetScroll) {
+  const d = state.data; if (!d) return;
+  const m = d.meta, st = d.stats;
+  const last = d.requests[d.requests.length - 1];
+  const dur = m.start && m.end ? (new Date(m.end) - new Date(m.start)) : 0;
+  $("#top").innerHTML = `
+    <h2>${esc(m.title || m.id)}</h2>
+    <div class="sub mono">${esc((m.cwd || "").replace(/^\/home\/[^/]+/, "~"))} · ${esc(m.model || "")} · v${esc(m.version || "?")} · ${esc(new Date(m.start).toLocaleString())} · ${fmtMs(dur)}</div>
+    <div class="tiles">
+      <div class="tile"><b>${st.tool_calls}</b><span>tool calls</span></div>
+      <div class="tile"><b>${st.requests}</b><span>model requests</span></div>
+      <div class="tile"><b>${fmtN(last ? last.context : 0)}</b><span>context now</span></div>
+      <div class="tile"><b>${fmtN(st.peak_context)}</b><span>peak context</span></div>
+      <div class="tile"><b>${fmtN(st.output_tokens)}</b><span>output tokens</span></div>
+      <div class="tile"><b>${fmtN(st.cache_read)}</b><span>cache reads</span></div>
+    </div>
+    <div class="tabs">
+      ${["timeline", "context", "tools"].map(t => `<button class="tab ${state.tab === t ? "on" : ""}" data-tab="${t}">${t[0].toUpperCase() + t.slice(1)}</button>`).join("")}
+      <span class="grow"></span>
+      <label><input type="checkbox" id="follow" ${state.follow ? "checked" : ""}> follow live</label>
+    </div>`;
+  $("#top").querySelectorAll(".tab").forEach(b => b.onclick = () => { state.tab = b.dataset.tab; save(); render(true); });
+  $("#follow").onchange = e => { state.follow = e.target.checked; save(); };
+  const v = $("#view");
+  const keep = v.scrollTop;
+  ({ timeline: renderTimeline, context: renderContext, tools: renderTools })[state.tab](v);
+  v.scrollTop = resetScroll ? 0 : keep;
+}
+
+/* ------------------------------------------------------------ timeline */
+const QUIET = new Set(["reminder", "inject", "thinking", "turn_end"]);
+function toolBody(ev) {
+  const inp = ev.input || {};
+  let html = "";
+  if (ev.name === "Bash") {
+    if (inp.description) html += `<div class="blk"><div class="cap">Description</div>${esc(inp.description)}</div>`;
+    html += `<div class="blk"><div class="cap">Command${inp.run_in_background ? " (background)" : ""}${inp.timeout ? " · timeout " + fmtMs(inp.timeout) : ""}</div><pre class="cmd">${esc(inp.command)}</pre></div>`;
+  } else if (ev.name === "Edit") {
+    html += `<div class="blk"><div class="cap">${esc(inp.file_path)}${inp.replace_all ? " (replace all)" : ""}</div><pre>${esc("- " + (inp.old_string || "").replace(/\n/g, "\n- "))}</pre><pre class="cmd">${esc("+ " + (inp.new_string || "").replace(/\n/g, "\n+ "))}</pre></div>`;
+  } else if (ev.name === "Write") {
+    html += `<div class="blk"><div class="cap">${esc(inp.file_path)} · ${fmtN((inp.content || "").length)} chars</div><pre>${esc((inp.content || "").slice(0, 20000))}</pre></div>`;
+  } else {
+    html += `<div class="blk"><div class="cap">Input</div><pre>${esc(JSON.stringify(inp, null, 2))}</pre></div>`;
+  }
+  if (ev.result != null) {
+    html += `<div class="blk"><div class="cap">${ev.error ? "Error" : "Result"} · ${fmtN(ev.result_chars)} chars${ev.images ? " · " + ev.images + " image(s)" : ""}</div><pre>${esc(ev.result)}</pre></div>`;
+  } else {
+    html += `<div class="blk"><div class="cap">No result yet</div></div>`;
+  }
+  if (ev.subagent) {
+    const sa = ev.subagent;
+    html += `<div class="blk"><div class="cap">Subagent · ${esc(sa.type)} · ${esc(sa.model || "")} · ${sa.stats.tool_calls} calls · peak ${fmtN(sa.stats.peak_context)} tokens</div>
+      <div class="sub-agent">${sa.events.map(e => evHtml(e, true)).join("")}</div></div>`;
+  }
+  return html;
+}
+function evHtml(ev, nested) {
+  const when = `<span class="when">${fmtTime(ev.ts)}</span>`;
+  const idAttr = nested ? "" : ` id="ev-${ev.i}"`;
+  switch (ev.k) {
+    case "prompt": return `<div class="ev prompt"${idAttr}><div class="h">${when}<span class="kind">${ev.origin === "human" || !ev.origin ? "You" : esc(ev.origin)}</span></div><div class="b md">${esc(ev.text)}</div></div>`;
+    case "text": return `<div class="ev text"${idAttr}><div class="h">${when}<span class="kind">Claude</span></div><div class="b md">${esc(ev.text)}</div></div>`;
+    case "thinking": return `<div class="ev thinking"${idAttr}><div class="h">${when}<span class="kind">thinking</span><span class="lab">${ev.text ? esc(ev.text.slice(0, 140)) : "<i>content not stored</i>"}</span><span class="meta">${fmtMs(ev.ms)}</span></div><div class="b md">${esc(ev.text)}</div></div>`;
+    case "reminder": return `<div class="ev reminder"${idAttr}><div class="h">${when}<span class="kind">${esc(ev.atype)}</span><span class="lab">${esc(ev.text.replace(/<\/?system-reminder>/g, "").trim().slice(0, 160))}</span><span class="meta">${fmtN(ev.chars)} chars → ${esc(ev.role || "")}</span></div><div class="b"><pre>${esc(ev.text)}</pre></div></div>`;
+    case "inject": return `<div class="ev inject"${idAttr}><div class="h">${when}<span class="kind">${esc(ev.label)}</span><span class="lab">${esc(ev.text.slice(0, 160))}</span><span class="meta">${fmtN(ev.chars)} chars</span></div><div class="b"><pre>${esc(ev.text)}</pre></div></div>`;
+    case "compact": return `<div class="ev inject"${idAttr}><div class="h">${when}<span class="kind">compaction summary</span><span class="lab">${esc(ev.text.slice(0, 160))}</span></div><div class="b"><pre>${esc(ev.text)}</pre></div></div>`;
+    case "boundary": return `<div class="mark boundary"${idAttr}>${esc(ev.text)} · ${fmtTime(ev.ts)}</div>`;
+    case "turn_end": return `<div class="mark"${idAttr}>turn finished in ${fmtMs(ev.ms)}</div>`;
+    case "note": return `<div class="mark"${idAttr}>${esc(ev.text)}</div>`;
+    case "tool": {
+      const perm = ev.permission ? `<span class="perm" title="permission source: ${esc(ev.permission_source)}">${esc(ev.permission)}</span>` : "";
+      return `<div class="ev tool ${ev.error ? "err" : ""}"${idAttr} data-tool="${esc(ev.name)}"><div class="h">${when}<span class="kind">${esc(ev.name.replace(/^mcp__/, ""))}</span><span class="lab ${ev.name === "Bash" ? "mono" : ""}">${esc(ev.label)}</span><span class="meta">${ev.subagent ? "subagent · " : ""}${fmtMs(ev.ms)} · ${ev.result_chars != null ? fmtN(ev.result_chars) + " ch" : "…"} ${perm}</span></div><div class="b">${toolBody(ev)}</div></div>`;
+    }
+  }
+  return "";
+}
+function renderTimeline(v) {
+  const d = state.data;
+  const names = Object.entries(d.stats.by_tool).sort((a, b) => b[1].calls - a[1].calls);
+  const q = state.text.toLowerCase();
+  const shown = d.events.filter(ev => {
+    if (!state.showQuiet && QUIET.has(ev.k)) return false;
+    if (state.filter === "errors" && !(ev.k === "tool" && ev.error)) return false;
+    if (state.filter !== "all" && state.filter !== "errors" && !(ev.k === "tool" && ev.name === state.filter)) return false;
+    if (q && !JSON.stringify([ev.text, ev.input, ev.result, ev.label]).toLowerCase().includes(q)) return false;
+    return true;
+  });
+  const errs = Object.values(d.stats.by_tool).reduce((a, b) => a + b.errors, 0);
+  v.innerHTML = `
+    <div class="filters">
+      <button class="chip ${state.filter === "all" ? "on" : ""}" data-f="all">Everything</button>
+      ${names.map(([n, s]) => `<button class="chip ${state.filter === n ? "on" : ""}" data-f="${esc(n)}">${esc(n.replace(/^mcp__/, ""))} ${s.calls}</button>`).join("")}
+      ${errs ? `<button class="chip ${state.filter === "errors" ? "on" : ""}" data-f="errors">errors ${errs}</button>` : ""}
+      <label class="chip"><input type="checkbox" id="quiet" ${state.showQuiet ? "checked" : ""}> reminders, skills, thinking</label>
+      <input type="search" id="tsearch" placeholder="Search calls and output…" value="${esc(state.text)}">
+    </div>
+    ${shown.map(ev => evHtml(ev)).join("") || '<div class="empty">Nothing matches.</div>'}`;
+  v.querySelectorAll(".chip[data-f]").forEach(b => b.onclick = () => { state.filter = b.dataset.f; render(true); });
+  $("#quiet").onchange = e => { state.showQuiet = e.target.checked; save(); render(false); };
+  const ts = $("#tsearch");
+  ts.oninput = () => { state.text = ts.value; clearTimeout(state.tl); state.tl = setTimeout(() => { render(false); const n = $("#tsearch"); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 250); };
+}
+document.addEventListener("click", e => {
+  const h = e.target.closest(".ev > .h");
+  if (h && !getSelection().toString()) h.parentElement.classList.toggle("open");
+});
+function jumpTo(i) {
+  state.tab = "timeline"; state.filter = "all"; state.text = "";
+  const ev = state.data.events[i];
+  if (ev && QUIET.has(ev.k)) state.showQuiet = true;
+  render(true);
+  const el = document.getElementById("ev-" + i);
+  if (el) { el.classList.add("open", "flash"); el.scrollIntoView({ block: "center" }); setTimeout(() => el.classList.remove("flash"), 1600); }
+}
+
+/* ------------------------------------------------------------ context */
+function contextAt(reqIdx) {
+  const d = state.data, req = d.requests[reqIdx];
+  const upto = req ? req.seq : Infinity;
+  let start = 0;
+  for (const s of d.segments) if (s.cat === "__boundary__" && s.seq < upto) start = s.seq;
+  const segs = d.segments.filter(s => s.cat !== "__boundary__" && (s.seq === 0 || (s.seq > start && s.seq < upto)));
+  const est = s => s.chars / 4 + s.images * 1600;
+  const total = segs.reduce((a, s) => a + est(s), 0);
+  const actual = req ? req.context : total;
+  const k = total ? actual / total : 1;
+  return { segs: segs.map(s => ({ ...s, tokens: est(s) * k })), actual, estimated: total, k };
+}
+function renderContext(v) {
+  const d = state.data;
+  if (!d.requests.length) { v.innerHTML = '<div class="empty">No model requests recorded in this session.</div>'; return; }
+  if (state.req == null || state.req >= d.requests.length) state.req = d.requests.length - 1;
+  const ctx = contextAt(state.req);
+  const req = d.requests[state.req];
+  const cats = {};
+  for (const s of ctx.segs) (cats[s.cat] ||= { tokens: 0, n: 0 }).tokens += s.tokens, cats[s.cat].n++;
+  const catList = CAT_ORDER.filter(c => cats[c]).map(c => [c, cats[c]]);
+  v.innerHTML = `
+    <div class="card">
+      <h3>Context size per model request</h3>
+      <div class="note">Tokens sent on each call, as reported by the API. Click a bar to map the context at that request. Dashed lines mark compactions.</div>
+      <div class="legend"><span><i style="background:var(--dim);opacity:.45"></i>cache read</span><span><i style="background:var(--accent)"></i>cache write (new this request)</span><span><i style="background:var(--warn)"></i>uncached input</span></div>
+      <div id="chart"></div>
+    </div>
+    <div class="card">
+      <h3>What's in the context at request ${state.req + 1} of ${d.requests.length} · ${fmtTime(req.ts)} · ${fmtN(ctx.actual)} tokens</h3>
+      <div class="note">Measured total from the API, split by an estimate from the size of each piece (about 4 characters per token, scaled to match the total; scale ×${ctx.k.toFixed(2)}). Treat the proportions as approximate. Click a tile to open it in the timeline.</div>
+      <div id="tree"></div>
+      <table class="cats"><tr><th>Category</th><th>Pieces</th><th>≈ Tokens</th><th>Share</th><th></th></tr>
+        ${catList.map(([c, x]) => `<tr><td><i class="barbg" style="width:10px;background:${CAT_COLORS[c]}"></i> ${esc(c)}</td><td>${x.n}</td><td>${fmtN(x.tokens)}</td><td>${(100 * x.tokens / ctx.actual).toFixed(1)}%</td><td style="width:35%"><span class="barbg" style="width:${100 * x.tokens / ctx.actual}%;background:${CAT_COLORS[c]}"></span></td></tr>`).join("")}
+      </table>
+    </div>
+    <div class="card">
+      <h3>Largest pieces</h3>
+      <table class="cats"><tr><th>Piece</th><th>Category</th><th>≈ Tokens</th></tr>
+        ${[...ctx.segs].sort((a, b) => b.tokens - a.tokens).slice(0, 25).map(s => `<tr ${s.ev != null ? `data-ev="${s.ev}" style="cursor:pointer"` : ""}><td class="mono">${esc(s.label)}</td><td>${esc(s.cat)}</td><td>${fmtN(s.tokens)}</td></tr>`).join("")}
+      </table>
+    </div>`;
+  drawChart($("#chart"), d);
+  drawTree($("#tree"), ctx.segs);
+  v.querySelectorAll("tr[data-ev]").forEach(r => r.onclick = () => jumpTo(+r.dataset.ev));
+}
+function drawChart(el, d) {
+  const R = d.requests, W = Math.max(el.clientWidth, 300), H = 220, pad = { l: 44, r: 8, t: 8, b: 20 };
+  const max = Math.max(...R.map(r => r.context), 1);
+  const bw = (W - pad.l - pad.r) / R.length;
+  const y = v => H - pad.b - (v / max) * (H - pad.t - pad.b);
+  const ticks = [0, max / 2, max];
+  let svg = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">`;
+  for (const t of ticks) svg += `<line x1="${pad.l}" x2="${W - pad.r}" y1="${y(t)}" y2="${y(t)}" stroke="var(--line)"/><text x="${pad.l - 6}" y="${y(t) + 4}" text-anchor="end" font-size="10" fill="var(--dim)">${fmtN(t)}</text>`;
+  const bounds = d.segments.filter(s => s.cat === "__boundary__");
+  R.forEach((r, i) => {
+    const x = pad.l + i * bw, w = Math.max(bw - (bw > 4 ? 1.5 : 0), 1);
+    const parts = [["cache_read", "var(--dim)", .45], ["cache_write", "var(--accent)", 1], ["input", "var(--warn)", 1]];
+    let acc = 0, rects = "";
+    for (const [k, c, o] of parts) { const v = r[k]; if (!v) continue; rects += `<rect x="${x}" y="${y(acc + v)}" width="${w}" height="${y(acc) - y(acc + v)}" fill="${c}" opacity="${o}"/>`; acc += v; }
+    const sel = i === state.req ? `<rect x="${x - 1}" y="${pad.t}" width="${w + 2}" height="${H - pad.b - pad.t}" fill="none" stroke="var(--fg)" stroke-width="1.5"/>` : "";
+    svg += `<g class="bar" data-i="${i}" data-tip="Request ${i + 1} · ${fmtTime(r.ts)}<br>context ${r.context.toLocaleString()} (read ${r.cache_read.toLocaleString()}, write ${r.cache_write.toLocaleString()}, input ${r.input.toLocaleString()})<br>output ${r.output.toLocaleString()}${r.thinking ? " incl. thinking " + r.thinking.toLocaleString() : ""}"><rect x="${x}" y="${pad.t}" width="${bw}" height="${H - pad.b - pad.t}" fill="transparent"/>${rects}${sel}</g>`;
+    if (bounds.some(b => b.seq < r.seq && (i === 0 || b.seq > R[i - 1].seq))) svg += `<line x1="${x}" x2="${x}" y1="${pad.t}" y2="${H - pad.b}" stroke="var(--warn)" stroke-dasharray="3 3"/>`;
+  });
+  svg += `<text x="${pad.l}" y="${H - 5}" font-size="10" fill="var(--dim)">${fmtTime(R[0].ts)}</text><text x="${W - pad.r}" y="${H - 5}" font-size="10" fill="var(--dim)" text-anchor="end">${fmtTime(R[R.length - 1].ts)}</text></svg>`;
+  el.innerHTML = svg;
+  el.querySelectorAll(".bar").forEach(g => g.onclick = () => { state.req = +g.dataset.i; render(false); });
+}
+
+/* squarified treemap */
+function squarify(items, x, y, w, h) {
+  const out = [], total = items.reduce((a, b) => a + b.v, 0);
+  if (!total || w <= 0 || h <= 0) return out;
+  const scale = (w * h) / total;
+  let rest = items.map(it => ({ ...it, a: it.v * scale }));
+  while (rest.length) {
+    const short = Math.min(w, h);
+    let row = [], best = Infinity;
+    for (const it of rest) {
+      const test = [...row, it], s = test.reduce((a, b) => a + b.a, 0);
+      const worst = Math.max(...test.map(r => Math.max((short * short * r.a) / (s * s), (s * s) / (short * short * r.a))));
+      if (worst > best && row.length) break;
+      row = test; best = worst;
+    }
+    rest = rest.slice(row.length);
+    const s = row.reduce((a, b) => a + b.a, 0), thick = s / short;
+    let off = 0;
+    for (const r of row) {
+      const len = r.a / thick;
+      out.push(w >= h ? { ...r, x, y: y + off, w: thick, h: len } : { ...r, x: x + off, y, w: len, h: thick });
+      off += len;
+    }
+    if (w >= h) { x += thick; w -= thick; } else { y += thick; h -= thick; }
+  }
+  return out;
+}
+function drawTree(el, segs) {
+  const W = el.clientWidth, H = el.clientHeight;
+  const groups = CAT_ORDER.map(c => ({ c, items: segs.filter(s => s.cat === c && s.tokens > 0) }))
+    .filter(g => g.items.length).map(g => ({ ...g, v: g.items.reduce((a, b) => a + b.tokens, 0) }))
+    .sort((a, b) => b.v - a.v);
+  let html = "";
+  for (const g of squarify(groups, 0, 0, W, H)) {
+    // merge tiny items so the map stays readable
+    const sorted = [...g.items].sort((a, b) => b.tokens - a.tokens);
+    const big = sorted.filter(s => s.tokens / g.v > 0.004).slice(0, 120);
+    const small = sorted.slice(big.length);
+    const items = big.map(s => ({ v: s.tokens, s }));
+    if (small.length) items.push({ v: small.reduce((a, b) => a + b.tokens, 0), s: { label: `${small.length} smaller pieces`, cat: g.c, ev: null, tokens: small.reduce((a, b) => a + b.tokens, 0) } });
+    for (const r of squarify(items, g.x, g.y, g.w, g.h)) {
+      const big = r.w > 70 && r.h > 30;
+      html += `<div class="cell ${r.s.ev != null ? "click" : ""}" ${r.s.ev != null ? `data-ev="${r.s.ev}"` : ""} style="left:${r.x}px;top:${r.y}px;width:${r.w}px;height:${r.h}px;background:${CAT_COLORS[g.c]}" data-tip="<b>${esc(g.c)}</b><br>${esc(r.s.label)}<br>≈ ${fmtN(r.s.tokens)} tokens">${big ? `<b>${esc(r.s.label)}</b>${fmtN(r.s.tokens)}` : ""}</div>`;
+    }
+  }
+  el.innerHTML = html;
+  el.querySelectorAll(".cell[data-ev]").forEach(c => c.onclick = () => jumpTo(+c.dataset.ev));
+}
+
+/* ------------------------------------------------------------ tools */
+function renderTools(v) {
+  const d = state.data;
+  const rows = Object.entries(d.stats.by_tool).sort((a, b) => b[1].calls - a[1].calls);
+  const cmds = d.events.filter(e => e.k === "tool" && e.name === "Bash");
+  const files = {};
+  for (const e of d.events) if (e.k === "tool" && ["Read", "Edit", "Write", "NotebookEdit"].includes(e.name) && e.input?.file_path) (files[e.input.file_path] ||= new Set()).add(e.name);
+  v.innerHTML = `
+    <div class="card"><h3>Calls by tool</h3>
+      <table class="tools"><tr><th>Tool</th><th>Calls</th><th>Errors</th><th>Time</th><th>Output sent back</th></tr>
+      ${rows.map(([n, s]) => `<tr><td class="mono">${esc(n)}</td><td>${s.calls}</td><td style="${s.errors ? "color:var(--err)" : ""}">${s.errors}</td><td>${fmtMs(s.ms)}</td><td>${fmtN(s.result_chars)} chars</td></tr>`).join("")}
+      </table></div>
+    ${Object.keys(files).length ? `<div class="card"><h3>Files touched</h3><table class="tools"><tr><th>File</th><th>How</th></tr>${Object.entries(files).map(([f, s]) => `<tr><td class="mono">${esc(f)}</td><td>${[...s].join(", ")}</td></tr>`).join("")}</table></div>` : ""}
+    <div class="card cmds"><h3>Every shell command (${cmds.length})</h3><div class="note">Click one to open it with its output.</div>
+      ${cmds.map(e => `<div class="row ${e.error ? "err" : ""}" data-ev="${e.i}"><div class="d">${fmtTime(e.ts)}<br>${fmtMs(e.ms)}</div><div><div class="d">${esc(e.input.description || "")}</div><pre>${esc(e.input.command)}</pre></div></div>`).join("") || '<div class="empty">No shell commands.</div>'}
+    </div>`;
+  v.querySelectorAll("[data-ev]").forEach(r => r.onclick = () => jumpTo(+r.dataset.ev));
+}
+
+/* ------------------------------------------------------------ tooltip */
+const tip = $("#tip");
+document.addEventListener("mousemove", e => {
+  const t = e.target.closest("[data-tip]");
+  if (!t) { tip.style.display = "none"; return; }
+  tip.innerHTML = t.dataset.tip;
+  tip.style.display = "block";
+  const x = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8);
+  const y = e.clientY + 16 + tip.offsetHeight > innerHeight ? e.clientY - tip.offsetHeight - 10 : e.clientY + 16;
+  tip.style.left = x + "px"; tip.style.top = y + "px";
+});
+addEventListener("resize", () => { if (state.tab === "context") render(false); });
+
+/* ------------------------------------------------------------ start */
+loadSessions().then(() => {
+  const qs = new URLSearchParams(location.search);
+  if (["timeline", "context", "tools"].includes(qs.get("tab"))) state.tab = qs.get("tab");
+  const want = qs.get("session") || state.id;
+  const id = state.sessions.find(s => s.id === want) ? want : state.sessions[0]?.id;
+  if (id) openSession(id);
+});
+setInterval(() => loadSessions().catch(() => {}), 15000);
+poll();
+</script>
+</body>
+</html>
