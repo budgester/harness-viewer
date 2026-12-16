@@ -1,5 +1,7 @@
 # Harness viewer
 
+[![CI](https://github.com/budgester/harness-viewer/actions/workflows/ci.yml/badge.svg)](https://github.com/budgester/harness-viewer/actions/workflows/ci.yml)
+
 A small local web app for browsing the Claude Code sessions recorded in
 `~/.claude/projects`. For each session it shows:
 
@@ -24,7 +26,7 @@ address; to view it from another machine, use an SSH tunnel (below).
 
 ## Requirements
 
-- Python 3 (tested on 3.14)
+- Python 3.10 or later (CI tests 3.10 to 3.14); nothing else to install
 - Claude Code transcripts in `~/.claude/projects` (or another folder, see `--root`)
 
 ## Run
@@ -99,3 +101,20 @@ The page uses a small JSON API, handy for scripts:
 | `/api/sessions` | every session with its project, folder, title and times |
 | `/api/session?id=ID` | one session's events, requests and context map |
 | `/api/theme` | the current Omarchy theme colours (empty elsewhere) |
+
+## Development
+
+The dev tools are managed with [uv](https://docs.astral.sh/uv/); their
+settings are in `pyproject.toml`.
+
+```sh
+uv run --group dev ruff check .          # lint (pyflakes, bugbear, security rules, …)
+uv run --group dev ruff format .         # format
+uv run --group dev mypy                  # type-check
+uv run --group dev bandit -c pyproject.toml -r .   # security scan
+uv run --group dev pytest                # tests, with coverage
+```
+
+GitHub Actions runs all of these on every push and pull request
+(`.github/workflows/ci.yml`), with the tests on Python 3.10 to 3.14.
+Dependabot keeps the actions and dev tools up to date.
