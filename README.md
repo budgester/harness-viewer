@@ -10,7 +10,8 @@ A small local web app for browsing the Claude Code sessions recorded in
 - a map of what filled the context window at each API request (system,
   messages, tool results, thinking, images), with token totals
 
-The session list refreshes every 15 seconds and an open session every 3
+The timeline shows the newest events first (a chip switches to oldest
+first). The session list refreshes every 15 seconds and an open session every 3
 seconds, so you can watch a session as it runs.
 
 It is two files: `server.py` (Python standard library only, no

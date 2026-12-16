@@ -161,9 +161,9 @@ const CAT_COLORS = {
 const CAT_ORDER = Object.keys(CAT_COLORS);
 
 const state = { sessions: [], id: null, data: null, tab: "timeline", filter: "all", text: "",
-                showQuiet: false, follow: true, req: null, tl: null };
+                showQuiet: false, follow: true, newestFirst: true, req: null, tl: null };
 try { Object.assign(state, JSON.parse(localStorage.getItem("hv") || "{}"), { data: null, req: null }); } catch {}
-const save = () => { try { localStorage.setItem("hv", JSON.stringify({ tab: state.tab, showQuiet: state.showQuiet, follow: state.follow, id: state.id })); } catch {} };
+const save = () => { try { localStorage.setItem("hv", JSON.stringify({ tab: state.tab, showQuiet: state.showQuiet, follow: state.follow, newestFirst: state.newestFirst, id: state.id })); } catch {} };
 
 /* ------------------------------------------------------------ theme from Omarchy */
 fetch("/api/theme").then(r => r.json()).then(t => {
@@ -221,11 +221,20 @@ async function poll() {
       const r = await (await fetch(`/api/session?id=${encodeURIComponent(state.id)}&since=${state.data.mtime}`)).json();
       if (!r.unchanged && !r.error) {
         const v = $("#view"), atBottom = v.scrollTop + v.clientHeight > v.scrollHeight - 40;
+        const atTop = v.scrollTop < 40, oldHeight = v.scrollHeight;
         const followReq = state.req == null || state.req === state.data.requests.length - 1;
         state.data = r;
         if (followReq) state.req = null;
         render(false);
-        if (atBottom && state.tab === "timeline") v.scrollTop = v.scrollHeight;
+        if (state.tab === "timeline") {
+          if (state.newestFirst) {
+            // new events appear at the top: stay there if watching, otherwise
+            // keep what was on screen in place as content is added above it
+            v.scrollTop = atTop ? 0 : v.scrollTop + (v.scrollHeight - oldHeight);
+          } else if (atBottom) {
+            v.scrollTop = v.scrollHeight;
+          }
+        }
       }
     } catch {}
   }
@@ -320,17 +329,20 @@ function renderTimeline(v) {
     if (q && !JSON.stringify([ev.text, ev.input, ev.result, ev.label]).toLowerCase().includes(q)) return false;
     return true;
   });
+  if (state.newestFirst) shown.reverse();
   const errs = Object.values(d.stats.by_tool).reduce((a, b) => a + b.errors, 0);
   v.innerHTML = `
     <div class="filters">
       <button class="chip ${state.filter === "all" ? "on" : ""}" data-f="all">Everything</button>
       ${names.map(([n, s]) => `<button class="chip ${state.filter === n ? "on" : ""}" data-f="${esc(n)}">${esc(n.replace(/^mcp__/, ""))} ${s.calls}</button>`).join("")}
       ${errs ? `<button class="chip ${state.filter === "errors" ? "on" : ""}" data-f="errors">errors ${errs}</button>` : ""}
+      <button class="chip" id="order" title="Change the timeline order">${state.newestFirst ? "Newest first ↓" : "Oldest first ↓"}</button>
       <label class="chip"><input type="checkbox" id="quiet" ${state.showQuiet ? "checked" : ""}> reminders, skills, thinking</label>
       <input type="search" id="tsearch" placeholder="Search calls and output…" value="${esc(state.text)}">
     </div>
     ${shown.map(ev => evHtml(ev)).join("") || '<div class="empty">Nothing matches.</div>'}`;
   v.querySelectorAll(".chip[data-f]").forEach(b => b.onclick = () => { state.filter = b.dataset.f; render(true); });
+  $("#order").onclick = () => { state.newestFirst = !state.newestFirst; save(); render(true); };
   $("#quiet").onchange = e => { state.showQuiet = e.target.checked; save(); render(false); };
   const ts = $("#tsearch");
   ts.oninput = () => { state.text = ts.value; clearTimeout(state.tl); state.tl = setTimeout(() => { render(false); const n = $("#tsearch"); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 250); };
